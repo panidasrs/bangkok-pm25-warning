@@ -3,7 +3,9 @@
 GET  /health    -> service status
 GET  /forecast  -> live: pulls the last week of PM2.5 + today's and tomorrow's weather
                    forecast from Open-Meteo and predicts whether tomorrow exceeds 37.5 µg/m³
+GET  /history   -> daily prediction log (forecast/history.csv)
 POST /predict   -> predict from a feature dict you send (works offline)
+GET  /          -> web dashboard (static/index.html)
 
 Run: uvicorn predict:app --host 0.0.0.0 --port 9696
 """
@@ -16,7 +18,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import requests
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from features import LAT, LON, WEATHER_VARS, daily_from_hourly, make_features
@@ -33,8 +35,10 @@ _cache = {"time": 0.0, "result": None}
 
 # Saved every morning by GitHub Actions (update_forecast.py). Used when Open-Meteo
 # rate-limits the server's IP address.
-SNAPSHOT_URL = ("https://raw.githubusercontent.com/panidasrs/bangkok-pm25-warning/"
-                "main/forecast/latest.json")
+REPO_RAW = "https://raw.githubusercontent.com/panidasrs/bangkok-pm25-warning/main"
+SNAPSHOT_URL = f"{REPO_RAW}/forecast/latest.json"
+HISTORY_URL = f"{REPO_RAW}/forecast/history.csv"
+_history_cache = {"time": 0.0, "rows": None}
 
 app = FastAPI(title="Bangkok PM2.5 early warning")
 
@@ -88,13 +92,28 @@ def forecast_from_hourly(hourly: pd.DataFrame, today: pd.Timestamp) -> dict:
 
 
 @app.get("/", include_in_schema=False)
-def root():
-    return RedirectResponse("/docs")
+def home():
+    return FileResponse("static/index.html")
 
 
 @app.get("/health")
 def health():
     return {"status": "ok", "threshold": THRESHOLD, "n_features": len(COLUMNS)}
+
+
+@app.get("/history")
+def history():
+    """Daily prediction log written by GitHub Actions (forecast/history.csv)."""
+    if _history_cache["rows"] is not None and time.time() - _history_cache["time"] < CACHE_SECONDS:
+        return _history_cache["rows"]
+    try:
+        rows = pd.read_csv(HISTORY_URL).to_dict(orient="records")
+    except Exception as e:
+        if _history_cache["rows"] is not None:
+            return _history_cache["rows"]
+        raise HTTPException(status_code=503, detail=f"prediction log unavailable ({e})")
+    _history_cache.update(time=time.time(), rows=rows)
+    return rows
 
 
 @app.post("/predict")

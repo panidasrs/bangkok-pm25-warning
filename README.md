@@ -8,10 +8,12 @@ weather forecast, and serves the prediction through a web API that pulls live da
 
 Capstone 1 project for [ML Zoomcamp 2026](https://github.com/DataTalksClub/machine-learning-zoomcamp).
 
-**🌐 Live API:** https://bangkok-pm25-warning-eu.onrender.com ·
+**🌐 Live dashboard:** https://bangkok-pm25-warning-eu.onrender.com ·
 [tomorrow's forecast](https://bangkok-pm25-warning-eu.onrender.com/forecast) ·
 [interactive docs](https://bangkok-pm25-warning-eu.onrender.com/docs) ·
 [daily prediction log](forecast/history.csv)
+
+[![Dashboard](images/dashboard.png)](https://bangkok-pm25-warning-eu.onrender.com)
 
 ![Bangkok daily PM2.5](images/pm25_timeseries.png)
 
@@ -117,6 +119,7 @@ the model gave a 66% chance of exceeding it, and the next day reached 42 µg/m³
 ├── fetch_data.py                 download data from Open-Meteo
 ├── train.py                      train the final model -> models/
 ├── predict.py                    FastAPI service
+├── static/index.html             web dashboard served at /
 ├── update_forecast.py            daily job: tomorrow's forecast -> forecast/
 ├── forecast/                     latest.json + history.csv (written by GitHub Actions)
 ├── .github/workflows/            daily-forecast.yml (06:00 Bangkok)
@@ -197,7 +200,9 @@ at 06:00 Bangkok time. It runs `update_forecast.py` and commits:
 
 | Method | Endpoint | Description |
 |---|---|---|
+| GET | `/` | web dashboard: tomorrow's warning, today's PM2.5 band, prediction log |
 | GET | `/health` | status, threshold, number of features |
+| GET | `/history` | daily prediction log as JSON |
 | GET | `/forecast` | prediction for tomorrow: built from the last 9 days of PM2.5 and today's + tomorrow's weather forecast (Open-Meteo), live or from the daily snapshot |
 | POST | `/predict` | predict from your own features: `{"features": {"pm25_mean": 33.0, ...}}` (all 26 columns from `models/model_meta.json`) |
 

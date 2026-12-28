@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bangkok PM2.5 Early Warning</title>
+<meta name="description" content="Will Bangkok's air exceed the PM2.5 standard tomorrow?">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌫️</text></svg>">
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #ffffff; --ink: #17191c; --muted: #5f6670; --line: #e3e6ea;
+    --vgood: #3b82c4; --good: #2e9e5b; --moderate: #d6a21e; --risk: #e0702b; --bad: #c8333a;
+    --accent: #2b3440; --shadow: 0 1px 2px rgba(16,24,40,.06), 0 6px 24px rgba(16,24,40,.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1e24; --ink: #eef0f3; --muted: #a2a9b3; --line: #2c323a;
+            --accent: #dfe3e8; --shadow: 0 1px 2px rgba(0,0,0,.4); }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", "Noto Sans Thai", Roboto, sans-serif; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 32px 16px 48px; }
+  header h1 { margin: 0; font-size: clamp(26px, 4vw, 36px); letter-spacing: -.02em; }
+  header p { margin: 4px 0 0; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; margin-top: 24px; }
+  @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+          padding: 22px; box-shadow: var(--shadow); }
+  .label { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+  .hero { position: relative; overflow: hidden; }
+  .hero::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 6px; background: var(--status, var(--line)); }
+  .status { display: flex; align-items: center; gap: 14px; margin: 10px 0 4px; }
+  .dot { width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; font-size: 28px;
+         background: color-mix(in srgb, var(--status, #999) 16%, transparent); flex: none; }
+  .status h2 { margin: 0; font-size: clamp(22px, 3.4vw, 30px); line-height: 1.15; }
+  .status .th { color: var(--muted); font-size: 15px; }
+  .prob { display: flex; align-items: baseline; gap: 10px; margin-top: 18px; }
+  .prob b { font-size: 44px; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .bar { position: relative; height: 12px; border-radius: 99px; background: var(--line); margin: 10px 0 6px; }
+  .bar .fill { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: var(--status, #999); width: 0; transition: width .8s ease; }
+  .bar .mark { position: absolute; top: -5px; bottom: -5px; width: 2px; background: var(--ink); }
+  .scale-note { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+  #pm { font-size: 44px; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .unit { color: var(--muted); }
+  .band { display: inline-block; margin-top: 4px; padding: 3px 10px; border-radius: 99px; font-size: 13px; font-weight: 600;
+          color: #fff; background: var(--band, #999); }
+  .bands { display: flex; height: 10px; border-radius: 99px; overflow: hidden; margin: 18px 0 4px; position: relative; }
+  .bands span { display: block; }
+  .pin { position: absolute; top: -6px; width: 4px; height: 22px; border-radius: 2px; background: var(--ink); transform: translateX(-2px); }
+  .ticks { position: relative; height: 16px; font-size: 11px; color: var(--muted); }
+  .ticks span { position: absolute; transform: translateX(-50%); }
+  .meta { margin-top: 14px; font-size: 13px; color: var(--muted); }
+  h3 { margin: 0 0 12px; font-size: 18px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  td.num { text-align: right; } th.num { text-align: right; }
+  .pill { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 99px; }
+  .pill.on { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
+  .pill.off { background: color-mix(in srgb, var(--good) 15%, transparent); color: var(--good); }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  @media (max-width: 720px) { .steps { grid-template-columns: 1fr; } }
+  .steps div { font-size: 14px; color: var(--muted); }
+  .steps strong { display: block; color: var(--ink); font-size: 15px; margin-bottom: 2px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+  .stat { flex: 1 1 140px; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .stat b { display: block; font-size: 22px; }
+  .stat span { font-size: 12px; color: var(--muted); }
+  .full { grid-column: 1 / -1; }
+  @media (max-width: 520px) { .made { display: none; } th, td { padding: 9px 5px; } }
+  footer { margin-top: 28px; font-size: 13px; color: var(--muted); }
+  footer a, .links a { color: var(--accent); }
+  .links { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 12px; font-size: 14px; font-weight: 600; }
+  .loading { color: var(--muted); }
+  .err { color: var(--bad); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🌫️ Bangkok PM2.5 Early Warning</h1>
+    <p>Will the air be unhealthy tomorrow? · ระบบเตือนฝุ่น PM2.5 ล่วงหน้า 1 วัน กรุงเทพฯ</p>
+  </header>
+
+  <div class="grid">
+    <section class="card hero" id="hero">
+      <div class="label" id="tmr-label">Tomorrow</div>
+      <div class="status">
+        <div class="dot" id="dot">⏳</div>
+        <div>
+          <h2 id="headline" class="loading">Loading forecast…</h2>
+          <div class="th" id="headline-th">The free server may take up to a minute to wake up.</div>
+        </div>
+      </div>
+      <div class="prob"><b id="prob">–</b><span class="unit">chance tomorrow exceeds 37.5 µg/m³</span></div>
+      <div class="bar"><div class="fill" id="fill"></div><div class="mark" id="mark"></div></div>
+      <div class="scale-note"><span>0%</span><span id="thr-note">alert threshold</span><span>100%</span></div>
+      <div class="meta" id="meta"></div>
+    </section>
+
+    <section class="card today">
+      <div class="label">Today in Bangkok</div>
+      <div style="margin-top:10px"><b id="pm">–</b> <span class="unit">µg/m³ daily mean PM2.5</span></div>
+      <span class="band" id="band">–</span>
+      <div class="bands" id="bands"></div>
+      <div class="ticks" id="ticks"></div>
+      <div class="meta">Thai 24-hour standard: <b>37.5 µg/m³</b> · Bands: Pollution Control Department</div>
+    </section>
+
+    <section class="card full">
+      <h3>Prediction log · บันทึกผลทำนายรายวัน</h3>
+      <div id="history" class="loading">Loading…</div>
+      <div class="meta">A new row is added every morning at 06:00 by GitHub Actions. Over time this log shows how the model does in the real world.</div>
+    </section>
+
+    <section class="card full">
+      <h3>How it works</h3>
+      <div class="steps">
+        <div><strong>1 · Collect</strong>Hourly PM2.5 for the past week plus today's and tomorrow's weather forecast from Open-Meteo.</div>
+        <div><strong>2 · Predict</strong>An XGBoost model looks at dust levels, rain, humidity, wind and pressure, then estimates the chance that tomorrow's mean exceeds the standard.</div>
+        <div><strong>3 · Warn</strong>Above a 61% chance it raises an alert. This threshold was chosen on 2025 data to balance missed warnings and false alarms.</div>
+      </div>
+      <div class="stats">
+        <div class="stat"><b>0.954</b><span>ROC AUC on 2026 (unseen year)</span></div>
+        <div class="stat"><b>0.71</b><span>F1 score · baseline “same as today”: 0.53</span></div>
+        <div class="stat"><b>18 / 26</b><span>unhealthy days caught in 2026, with 7 false alarms</span></div>
+      </div>
+      <div class="links">
+        <a href="https://github.com/panidasrs/bangkok-pm25-warning" target="_blank" rel="noopener">GitHub ↗</a>
+        <a href="/docs">API docs</a>
+        <a href="/forecast">Raw JSON</a>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    Student project (ML Zoomcamp 2026), not an official warning. For official readings see
+    <a href="https://air4thai.pcd.go.th" target="_blank" rel="noopener">Air4Thai</a>.
+    PM2.5 is modelled data (CAMS), not station measurements.
+    Weather and air-quality data by <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0).
+  </footer>
+</div>
+
+<script>
+const BANDS = [  // Thai PCD 24-hour PM2.5 bands
+  { max: 15,   color: "var(--vgood)",    en: "Very good",                  th: "ดีมาก" },
+  { max: 25,   color: "var(--good)",     en: "Good",                       th: "ดี" },
+  { max: 37.5, color: "var(--moderate)", en: "Moderate",                   th: "ปานกลาง" },
+  { max: 75,   color: "var(--risk)",     en: "Starting to affect health",  th: "เริ่มมีผลต่อสุขภาพ" },
+  { max: Infinity, color: "var(--bad)",  en: "Affects health",             th: "มีผลต่อสุขภาพ" },
+];
+const SCALE_MAX = 100;
+const bandOf = v => BANDS.find(b => v <= b.max);
+const $ = id => document.getElementById(id);
+const fmtDate = (d, opts) => d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", ...opts });
+
+function drawBands(pm) {
+  let prev = 0;
+  $("bands").innerHTML = BANDS.map(b => {
+    const end = Math.min(b.max, SCALE_MAX), w = (end - prev) / SCALE_MAX * 100; prev = end;
+    return `<span style="width:${w}%;background:${b.color}"></span>`;
+  }).join("") + (pm != null ? `<div class="pin" style="left:${Math.min(pm, SCALE_MAX) / SCALE_MAX * 100}%"></div>` : "");
+  $("ticks").innerHTML = [0, 15, 25, 37.5, 75, 100].map(t =>
+    `<span style="left:${t / SCALE_MAX * 100}%">${t === 100 ? "100+" : t}</span>`).join("");
+}
+drawBands(null);
+
+async function loadForecast() {
+  try {
+    const r = await fetch("/forecast");
+    const f = await r.json();
+    if (!r.ok) throw new Error(f.detail || r.statusText);
+    const tmr = new Date(f.date + "T00:00:00"); tmr.setDate(tmr.getDate() + 1);
+    const pct = Math.round(f.probability_exceed_tomorrow * 100);
+    const status = f.alert ? "var(--bad)" : "var(--good)";
+    $("hero").style.setProperty("--status", status);
+    $("tmr-label").textContent = "Tomorrow · " + fmtDate(tmr, { year: "numeric" });
+    $("dot").textContent = f.alert ? "⚠️" : "🌤️";
+    $("headline").className = "";
+    $("headline").textContent = f.alert ? "Unhealthy air likely" : "No warning: air should stay below the standard";
+    $("headline-th").textContent = f.alert ? "พรุ่งนี้ฝุ่นมีแนวโน้มเกินมาตรฐาน ควรลดกิจกรรมกลางแจ้ง" : "พรุ่งนี้ฝุ่นน่าจะไม่เกินมาตรฐาน";
+    $("prob").textContent = pct + "%";
+    $("fill").style.width = pct + "%";
+    $("mark").style.left = (f.threshold * 100) + "%";
+    $("thr-note").textContent = "alert at " + Math.round(f.threshold * 100) + "%";
+    const when = f.generated_at ? new Date(f.generated_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Bangkok" }) + " (Bangkok)" : "just now";
+    $("meta").textContent = `Updated ${when} · source: ${f.source || "live"}${f.stale ? " · ⚠ older forecast" : ""}`;
+
+    const b = bandOf(f.pm25_today);
+    $("pm").textContent = f.pm25_today.toFixed(1);
+    $("band").textContent = `${b.en} · ${b.th}`;
+    $("band").style.setProperty("--band", b.color);
+    drawBands(f.pm25_today);
+  } catch (e) {
+    $("dot").textContent = "⚠️";
+    $("headline").className = "err";
+    $("headline").textContent = "Forecast unavailable right now";
+    $("headline-th").textContent = String(e.message || e).slice(0, 160);
+  }
+}
+
+async function loadHistory() {
+  try {
+    const r = await fetch("/history");
+    const rows = await r.json();
+    if (!r.ok) throw new Error(rows.detail || r.statusText);
+    if (!rows.length) { $("history").textContent = "No predictions logged yet."; return; }
+    $("history").className = "";
+    $("history").innerHTML = `<table><thead><tr><th class="made">Made on</th><th>For</th><th class="num">PM2.5 that day</th><th class="num">Chance</th><th>Warning</th></tr></thead><tbody>` +
+      rows.slice(-14).reverse().map(x => {
+        const d = new Date(x.date + "T00:00:00"), n = new Date(d); n.setDate(n.getDate() + 1);
+        return `<tr><td class="made">${fmtDate(d)}</td><td>${fmtDate(n)}</td><td class="num">${(+x.pm25_today).toFixed(1)}</td>
+                <td class="num">${Math.round(x.probability_exceed_tomorrow * 100)}%</td>
+                <td><span class="pill ${x.alert ? "on" : "off"}">${x.alert ? "Alert" : "No alert"}</span></td></tr>`;
+      }).join("") + `</tbody></table>`;
+  } catch (e) {
+    $("history").className = "err";
+    $("history").textContent = "Log unavailable right now.";
+  }
+}
+
+loadForecast();
+loadHistory();
+</script>
+</body>
+</html>

@@ -31,6 +31,11 @@ THRESHOLD = META["prob_threshold"]
 CACHE_SECONDS = 3600          # forecasts change slowly: call Open-Meteo at most once an hour
 _cache = {"time": 0.0, "result": None}
 
+# Saved every morning by GitHub Actions (update_forecast.py). Used when Open-Meteo
+# rate-limits the server's IP address.
+SNAPSHOT_URL = ("https://raw.githubusercontent.com/panidasrs/bangkok-pm25-warning/"
+                "main/forecast/latest.json")
+
 app = FastAPI(title="Bangkok PM2.5 early warning")
 
 
@@ -104,11 +109,17 @@ def forecast():
     if cached and cached["date"] == str(today.date()) and time.time() - _cache["time"] < CACHE_SECONDS:
         return {**cached, "cached": True}
     try:
-        result = forecast_from_hourly(fetch_recent_hourly(), today)
+        result = {**forecast_from_hourly(fetch_recent_hourly(), today), "source": "live"}
     except requests.RequestException as e:
-        if cached:   # Open-Meteo unavailable: return the last good prediction, marked as stale
-            return {**cached, "cached": True, "stale": True}
-        raise HTTPException(status_code=503,
-                            detail=f"Weather data provider unavailable, try again in a minute ({e})")
+        try:   # Open-Meteo unavailable from this server: use this morning's saved forecast
+            snapshot = requests.get(SNAPSHOT_URL, timeout=15)
+            snapshot.raise_for_status()
+            result = {**snapshot.json(), "source": "daily snapshot"}
+        except requests.RequestException:
+            if cached:
+                return {**cached, "cached": True, "stale": True}
+            raise HTTPException(status_code=503,
+                                detail=f"Weather data provider unavailable, try again later ({e})")
+    result["stale"] = result["date"] != str(today.date())
     _cache.update(time=time.time(), result=result)
     return {**result, "cached": False}

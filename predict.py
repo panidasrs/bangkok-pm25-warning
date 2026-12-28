@@ -85,3 +85,9 @@ def forecast():
     except requests.RequestException as e:
         raise HTTPException(status_code=502, detail=f"Open-Meteo request failed: {e}")
     return forecast_from_hourly(hourly, today)
+
+
+@app.get("/", include_in_schema=False)
+def root():
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse("/docs")

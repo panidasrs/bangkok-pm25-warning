@@ -8,6 +8,11 @@ weather forecast, and serves the prediction through a web API that pulls live da
 
 Capstone 1 project for [ML Zoomcamp 2026](https://github.com/DataTalksClub/machine-learning-zoomcamp).
 
+**🌐 Live API:** https://bangkok-pm25-warning-eu.onrender.com ·
+[tomorrow's forecast](https://bangkok-pm25-warning-eu.onrender.com/forecast) ·
+[interactive docs](https://bangkok-pm25-warning-eu.onrender.com/docs) ·
+[daily prediction log](forecast/history.csv)
+
 ![Bangkok daily PM2.5](images/pm25_timeseries.png)
 
 ## Problem
@@ -112,6 +117,9 @@ the model gave a 66% chance of exceeding it, and the next day reached 42 µg/m³
 ├── fetch_data.py                 download data from Open-Meteo
 ├── train.py                      train the final model -> models/
 ├── predict.py                    FastAPI service
+├── update_forecast.py            daily job: tomorrow's forecast -> forecast/
+├── forecast/                     latest.json + history.csv (written by GitHub Actions)
+├── .github/workflows/            daily-forecast.yml (06:00 Bangkok)
 ├── test_predict.py               example request
 ├── models/                       model.bin + model_meta.json
 ├── pyproject.toml, uv.lock       dependencies (uv)
@@ -151,23 +159,61 @@ docker run --rm -p 9696:9696 pm25-warning
 ```
 Then use the same `test_predict.py` / `curl` commands as above.
 
+### 5. Cloud deployment (Render)
+
+The Docker image is deployed on [Render](https://render.com) (free web service, Frankfurt region),
+built directly from this repository's `Dockerfile`. Every push to `main` redeploys it.
+
+1. Render → **New → Web Service** → connect this GitHub repo
+2. Runtime: **Docker**, Instance type: **Free**
+3. Environment variable: `PORT=9696`
+4. Deploy
+
+**Live URL:** https://bangkok-pm25-warning-eu.onrender.com
+
+```bash
+curl https://bangkok-pm25-warning-eu.onrender.com/forecast
+```
+
+![Live forecast on Render](images/render_forecast.png)
+
+> The free instance sleeps after 15 minutes without traffic, so the first request after that
+> can take about 30–60 seconds.
+
+### 6. Daily forecast job (GitHub Actions)
+
+Open-Meteo's free API rate-limits (HTTP 429) the shared IP addresses of cloud hosts like Render.
+So the forecast is also produced once a day by
+[`.github/workflows/daily-forecast.yml`](.github/workflows/daily-forecast.yml),
+at 06:00 Bangkok time. It runs `update_forecast.py` and commits:
+
+- `forecast/latest.json`, the newest prediction
+- `forecast/history.csv`, one row per day. This log will be compared with the PM2.5 that actually happened.
+
+`/forecast` first tries live data. If Open-Meteo refuses, it serves this morning's snapshot
+(`"source": "daily snapshot"`). Results are cached for one hour.
+
 ## API
 
 | Method | Endpoint | Description |
 |---|---|---|
 | GET | `/health` | status, threshold, number of features |
-| GET | `/forecast` | **live**: downloads the last 9 days of PM2.5 and today's + tomorrow's weather forecast from Open-Meteo, then predicts tomorrow |
+| GET | `/forecast` | prediction for tomorrow: built from the last 9 days of PM2.5 and today's + tomorrow's weather forecast (Open-Meteo), live or from the daily snapshot |
 | POST | `/predict` | predict from your own features: `{"features": {"pm25_mean": 33.0, ...}}` (all 26 columns from `models/model_meta.json`) |
 
-Example response from `/forecast` (illustrative values):
+Example response from `/forecast` (28 Dec 2026):
 ```json
 {
   "date": "2026-12-28",
-  "pm25_today": 47.5,
-  "probability_exceed_tomorrow": 0.7264,
-  "alert": true,
+  "pm25_today": 21.9,
+  "probability_exceed_tomorrow": 0.0471,
+  "alert": false,
   "threshold": 0.61,
-  "pm25_standard": 37.5
+  "pm25_standard": 37.5,
+  "generated_at": "2026-12-28T18:55+07:00",
+  "source": "daily snapshot",
+  "stale": false,
+  "cached": false
 }
 ```
 Interactive docs: `http://localhost:9696/docs`

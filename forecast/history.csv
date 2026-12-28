@@ -1,0 +1,2 @@
+date,pm25_today,probability_exceed_tomorrow,alert,threshold,pm25_standard,generated_at
+2026-12-28,21.9,0.0471,False,0.61,37.5,2026-12-28T18:55+07:00

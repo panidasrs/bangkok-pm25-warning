@@ -59,14 +59,15 @@ def score(features: dict) -> dict:
             "pm25_standard": META["pm25_standard"]}
 
 
-def get_json(url: str, params: dict, retries: int = 3) -> dict:
+def get_json(url: str, params: dict, retries: int = 1) -> dict:
     """GET with a short back-off when Open-Meteo answers 429 (rate limit)."""
     for attempt in range(retries):
         r = requests.get(url, params=params, timeout=30)
         if r.status_code != 429:
             r.raise_for_status()
             return r.json()
-        time.sleep(2 * (attempt + 1))
+        if attempt < retries - 1:
+          time.sleep(2 * (attempt + 1))
     r.raise_for_status()
 
 

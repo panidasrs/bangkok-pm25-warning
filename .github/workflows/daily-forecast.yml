@@ -1,0 +1,31 @@
+name: Daily PM2.5 forecast
+
+on:
+  schedule:
+    - cron: "0 23 * * *"     # 23:00 UTC = 06:00 Bangkok
+  workflow_dispatch:          # "Run workflow" button for a manual run
+
+permissions:
+  contents: write
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv and dependencies
+        run: |
+          pip install uv==0.11.32
+          uv sync --locked --no-dev
+
+      - name: Make tomorrow's forecast
+        run: uv run python update_forecast.py
+
+      - name: Commit the forecast
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add forecast/
+          git diff --cached --quiet || git commit -m "Daily forecast $(date -u +%Y-%m-%d)"
+          git push

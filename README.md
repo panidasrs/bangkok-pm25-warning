@@ -178,7 +178,7 @@ built directly from this repository's `Dockerfile`. Every push to `main` redeplo
 curl https://bangkok-pm25-warning-eu.onrender.com/forecast
 ```
 
-![Live forecast on Render](images/render_forecast.png)
+
 
 > The free instance sleeps after 15 minutes without traffic, so the first request after that
 > can take about 30–60 seconds.

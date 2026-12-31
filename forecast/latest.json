@@ -1,9 +1,9 @@
 {
-  "date": "2026-12-30",
-  "pm25_today": 39.2,
-  "probability_exceed_tomorrow": 0.8653,
+  "date": "2026-12-31",
+  "pm25_today": 77.6,
+  "probability_exceed_tomorrow": 0.8417,
   "alert": true,
   "threshold": 0.61,
   "pm25_standard": 37.5,
-  "generated_at": "2026-12-30T10:10+07:00"
+  "generated_at": "2026-12-31T10:17+07:00"
 }
